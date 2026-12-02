@@ -7,7 +7,7 @@ shared AI panel. Otherwise Apps is the reference adopter.
 
 ```toml
 [dependencies]
-otherwise-agent-panel = { git = "https://github.com/otherwisetech/otherwise-agent-panel", tag = "v0.2.0" }
+otherwise-agent-panel = { git = "https://github.com/otherwisetech/otherwise-agent-panel", tag = "v0.3.0" }
 ```
 
 The panel uses the same git URLs for `gpui` / `gpui-component` as every Otherwise app, without a
@@ -38,6 +38,15 @@ Your view no longer needs an assistant page: the panel is available from every s
 panel, starts a new conversation and sends; it is deferred, so calling it from inside your own
 update is fine). Set `PanelStyle` as a global if your design tokens differ from the
 gpui-component theme, and update it when the theme changes.
+
+### Conversations per document (0.3)
+
+An app whose documents should each keep their own chats (a story, a workspace) calls
+`panel.update(cx, |p, cx| p.set_scope(Some(&doc_id), cx))` when a document opens and
+`set_scope(None, cx)` when it closes. The panel then lists, opens and saves conversations in
+`<assistant>/scopes/<doc_id>/` and opens the most recent one there; preferences stay shared. A
+switch asked for while an answer streams waits until the answer is saved. When the document is
+deleted, `history::delete_scope(&assistant_dir, &doc_id)` removes its conversations.
 
 ## 3. Implement `AgentHost`
 

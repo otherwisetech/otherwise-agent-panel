@@ -73,7 +73,13 @@ pub(super) struct ProviderEntry {
 
 pub struct AgentPanel {
     pub(super) host: Rc<dyn AgentHost>,
+    /// Where the conversations shown are kept: the assistant folder, or a scope inside it.
     pub(super) dir: PathBuf,
+    /// The assistant folder (preferences live here whatever the scope).
+    base: PathBuf,
+    scope: Option<String>,
+    /// A scope asked for while an answer was streaming; applied when it ends.
+    pending_scope: Option<Option<String>>,
     pub prefs: Prefs,
     pub(super) clis: Option<Vec<(Cli, PathBuf)>>,
     detecting: bool,
@@ -135,7 +141,10 @@ impl AgentPanel {
         let mut p = AgentPanel {
             remotes: host.remote_providers(),
             host,
+            base: dir.clone(),
             dir,
+            scope: None,
+            pending_scope: None,
             prefs,
             clis: None,
             detecting: false,
@@ -251,6 +260,48 @@ impl AgentPanel {
         cx.notify();
     }
 
+    /// Shows the conversations of one document of the host (`Some("story-42")`: kept in
+    /// `<assistant>/scopes/story-42/`, see [`history::scope_dir`]) or the app's shared list
+    /// (`None`), and opens the most recent one there (or a new one). The history menu lists that
+    /// scope only. While an answer is streaming the switch waits for it to end, so the answer is
+    /// saved with the conversation it belongs to. Ids must be [`history::safe_id`].
+    pub fn set_scope(&mut self, scope: Option<&str>, cx: &mut Context<Self>) {
+        let scope = scope.filter(|s| history::safe_id(s)).map(str::to_string);
+        if self.live.is_some() {
+            self.pending_scope = Some(scope);
+            return;
+        }
+        self.pending_scope = None;
+        if scope == self.scope {
+            return;
+        }
+        self.apply_scope(scope, cx);
+    }
+
+    /// The scope shown (`None`: the app's shared list).
+    pub fn scope(&self) -> Option<&str> {
+        self.scope.as_deref()
+    }
+
+    fn apply_scope(&mut self, scope: Option<String>, cx: &mut Context<Self>) {
+        self.close_ollama(false);
+        self.dir = match &scope {
+            Some(s) => history::scope_dir(&self.base, s),
+            None => self.base.clone(),
+        };
+        self.scope = scope;
+        self.past = history::list(&self.dir);
+        self.conv = self.past.first().cloned().unwrap_or_default();
+        self.draft.clear();
+        self.offer = None;
+        self.notice = None;
+        self.show_history = false;
+        self.terminal = None;
+        self.terminal_key = None;
+        self.scroll.scroll_to_bottom();
+        cx.notify();
+    }
+
     pub fn dock_mode(&self) -> DockMode {
         self.prefs.dock
     }
@@ -294,7 +345,7 @@ impl AgentPanel {
     }
 
     pub fn save_prefs(&self) {
-        let _ = self.prefs.save(&self.dir);
+        let _ = self.prefs.save(&self.base);
     }
 
     // ── providers ───────────────────────────────────────────────────────────────────────
@@ -305,6 +356,7 @@ impl AgentPanel {
         }
         self.detecting = true;
         let dir = self.dir.clone();
+        let listed = dir.clone();
         let ollama_url = (!self.prefs.ollama.hidden).then(|| ollama::url_or_default(self.prefs.ollama.url.as_deref()));
         let task = cx.background_executor().spawn(async move {
             let home = otherwise_link::paths::home();
@@ -323,7 +375,10 @@ impl AgentPanel {
             this.update(cx, |this, cx| {
                 this.clis = Some(found);
                 this.models.extend(models);
-                this.past = past;
+                // the scope may have changed while detecting
+                if this.dir == listed {
+                    this.past = past;
+                }
                 let key = ProviderId::Ollama.key();
                 match ollama {
                     Some((status, memory)) => {
@@ -717,6 +772,11 @@ impl AgentPanel {
         self.conv.push(msg);
         self.save_conversation();
         self.scroll.scroll_to_bottom();
+        if let Some(scope) = self.pending_scope.take()
+            && scope != self.scope
+        {
+            self.apply_scope(scope, cx);
+        }
         cx.notify();
         true
     }

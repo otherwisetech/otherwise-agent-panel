@@ -1,7 +1,7 @@
 [package]
 name = "otherwise-agent-panel"
 description = "The shared AI panel of Otherwise Technologies' desktop apps: your own Claude Code, Codex, opencode or local Ollama models (or the app's own AI service) docked next to the app, with its data attached through MCP for one session only"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"

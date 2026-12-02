@@ -32,6 +32,8 @@ never touched.
   conversation closes. Settings (in the agent menu): server URL, default model, hide Ollama.
 - **Remote providers**: an app with its own authenticated AI service implements
   `RemoteProvider` and appears in the agent picker with the same chat UI.
+- **Scopes** (0.3): `AgentPanel::set_scope(Some("story-42"))` keeps one document's conversations
+  in `assistant/scopes/<scope>/` (history menu included); `None` goes back to the app's list.
 - **History** under `<data root>/<app>/assistant/` (data root from
   [otherwise-link](https://github.com/otherwisetech/otherwise-link)), strings in es / en / pt / fr.
 
