@@ -7,6 +7,7 @@
 //!     attachments/…                                         working directory, attachments,
 //!     mcp-<n>.json                                          per-session MCP config (removed after)
 //! <data root>/<app>/assistant/.panel.json                  dock mode, sizes, provider, model…
+//! <data root>/<app>/assistant/scopes/<scope>/…             the same, per document (`set_scope`)
 //! ```
 //!
 //! Files are written atomically; unreadable or newer-schema files are skipped. Conversations
@@ -38,6 +39,21 @@ pub fn safe_id(id: &str) -> bool {
 /// `<assistant dir>/sessions/<id>` (not created here).
 pub fn session_dir(assistant_dir: &Path, id: &str) -> PathBuf {
     assistant_dir.join("sessions").join(if safe_id(id) { id } else { "invalid" })
+}
+
+/// `<assistant dir>/scopes/<scope>`: the conversations of one document of the host (a story, a
+/// workspace), kept apart from the app's shared list. See `AgentPanel::set_scope`.
+pub fn scope_dir(assistant_dir: &Path, scope: &str) -> PathBuf {
+    assistant_dir.join("scopes").join(if safe_id(scope) { scope } else { "invalid" })
+}
+
+/// Removes every conversation of a scope (the host deleted the document).
+pub fn delete_scope(assistant_dir: &Path, scope: &str) -> std::io::Result<()> {
+    if !safe_id(scope) {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad scope id"));
+    }
+    let d = scope_dir(assistant_dir, scope);
+    if d.exists() { std::fs::remove_dir_all(d) } else { Ok(()) }
 }
 
 pub fn attachments_dir(session: &Path) -> PathBuf {

@@ -328,3 +328,21 @@ fn prefs_dock_toggle_and_clamp() {
     assert_eq!(Prefs::load(&tmp.path().join("missing")), Prefs::default());
     let _ = Model::default_model();
 }
+
+#[test]
+fn scopes_keep_conversations_apart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = history::dir_in(tmp.path(), "story-generator");
+    let scoped = history::scope_dir(&dir, "mi4k2x1-3f9a0z");
+    assert_eq!(scoped, dir.join("scopes").join("mi4k2x1-3f9a0z"));
+    assert_eq!(history::scope_dir(&dir, "../x"), dir.join("scopes").join("invalid"));
+    let mut c = Conversation::new();
+    c.push(Message::user("Refine the synopsis", vec![]));
+    c.save(&scoped).unwrap();
+    assert!(history::list(&dir).is_empty(), "the shared list doesn't show a scope's conversations");
+    assert_eq!(history::list(&scoped).len(), 1);
+    history::delete_scope(&dir, "mi4k2x1-3f9a0z").unwrap();
+    assert!(!scoped.exists());
+    history::delete_scope(&dir, "mi4k2x1-3f9a0z").unwrap();
+    assert!(history::delete_scope(&dir, "../x").is_err());
+}
